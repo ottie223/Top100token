@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gem Feed</title>
+<style>
+  :root { --bg:#0b0e14; --card:#141a24; --line:#232c3b; --text:#e8edf5; --mute:#8794a8; --acc:#2aabee; --grn:#22c55e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif; }
+  header { padding:18px 16px 10px; max-width:900px; margin:auto; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { color:var(--mute); font-size:13px; }
+  .bar { display:flex; gap:8px; padding:10px 16px; max-width:900px; margin:auto; flex-wrap:wrap; }
+  input { flex:1; min-width:140px; background:var(--card); border:1px solid var(--line); color:var(--text); padding:10px 12px; border-radius:10px; font-size:15px; }
+  button { background:var(--card); border:1px solid var(--line); color:var(--text); padding:10px 14px; border-radius:10px; font-size:14px; }
+  button.on { background:var(--acc); border-color:var(--acc); color:#04121c; font-weight:600; }
+  #list { max-width:900px; margin:auto; padding:0 16px 40px; display:grid; gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; display:flex; gap:12px; align-items:center; }
+  .card img { width:46px; height:46px; border-radius:50%; object-fit:cover; background:#1d2636; flex:none; }
+  .ph { width:46px; height:46px; border-radius:50%; background:#1d2636; flex:none; display:grid; place-items:center; color:var(--mute); font-weight:700; }
+  .info { flex:1; min-width:0; }
+  .name { font-weight:600; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta { color:var(--mute); font-size:12px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .new { color:var(--grn); font-weight:600; }
+  a.tg { background:var(--acc); color:#04121c; text-decoration:none; font-weight:600; padding:9px 12px; border-radius:10px; font-size:13px; flex:none; }
+  .empty { color:var(--mute); text-align:center; padding:40px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💎 Gem Feed</h1>
+  <div class="sub" id="status">Loading…</div>
+</header>
+<div class="bar">
+  <input id="q" placeholder="Search token…">
+  <button id="bToday" class="on">Last 24h</button>
+  <button id="bAll">All</button>
+  <button id="bRef">Refresh</button>
+</div>
+<div id="list"></div>
+
+<script>
+let filter = 'today', data = [];
+const $ = (id) => document.getElementById(id);
+
+function ago(iso) {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + 'h ago' : Math.floor(h / 24) + 'd ago';
+}
+
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const items = data.filter((t) => !q || (t.name + ' ' + (t.lines || []).join(' ')).toLowerCase().includes(q));
+  const box = $('list');
+  box.innerHTML = '';
+  if (!items.length) { box.innerHTML = '<div class="empty">No Telegram gems yet. Tap Refresh.</div>'; return; }
+  for (const t of items) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const pic = t.image ? Object.assign(document.createElement('img'), { src: t.image, loading: 'lazy' }) : Object.assign(document.createElement('div'), { className: 'ph', textContent: (t.name || '?')[0] });
+    const info = document.createElement('div');
+    info.className = 'info';
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = t.name;
+    const m = document.createElement('div'); m.className = 'meta';
+    const fresh = Date.now() - new Date(t.firstSeen).getTime() < 3600000;
+    m.innerHTML = (fresh ? '<span class="new">NEW</span> · ' : '') + 'found ' + ago(t.firstSeen);
+    const extra = (t.lines || []).slice(1, 4).join(' · ');
+    if (extra) m.append(' · ' + extra);
+    info.append(n, m);
+    card.append(pic, info);
+    if (t.telegram) {
+      const a = document.createElement('a');
+      a.className = 'tg'; a.href = t.telegram; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Telegram';
+      card.append(a);
+    }
+    box.append(card);
+  }
+}
+
+async function load() {
+  const r = await fetch('/api/tokens?filter=' + filter);
+  const j = await r.json();
+  data = j.tokens;
+  $('status').textContent = (j.lastError ? 'Last scrape failed · ' : '') + data.length + ' gems · updated ' + (j.lastRun ? ago(j.lastRun) : 'never');
+  render();
+}
+
+$('q').oninput = render;
+$('bToday').onclick = () => { filter = 'today'; $('bToday').className = 'on'; $('bAll').className = ''; load(); };
+$('bAll').onclick = () => { filter = 'all'; $('bAll').className = 'on'; $('bToday').className = ''; load(); };
+$('bRef').onclick = async () => { $('status').textContent = 'Scraping…'; await fetch('/api/refresh'); load(); };
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
